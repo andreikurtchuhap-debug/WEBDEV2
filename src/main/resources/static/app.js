@@ -172,6 +172,14 @@ async function handleLogout() {
         // Clear local state regardless
     }
     state.currentUser = null;
+    resetAppointmentForm();
+    resetOwnerForm();
+    setBanner(document.querySelector("#appt-form-status"), "", "info");
+    setBanner(document.querySelector("#appointments-status"), "", "info");
+    setBanner(document.querySelector("#detail-status"), "", "info");
+    setBanner(document.querySelector("#owners-status"), "", "info");
+    setBanner(document.querySelector("#vets-status"), "", "info");
+    document.querySelector("#detail-panel").classList.add("hidden");
     await fetchCsrfToken();
     applyAuthUI();
     setBanner(authStatus, "Signed out cleanly.", "info");

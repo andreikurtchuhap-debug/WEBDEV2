@@ -1,11 +1,11 @@
-# WEBDEV2 — Week 15 (F3: Authentication and Authorization)
+# WEBDEV2 — Week 16 (F4: Tested Feature-Complete Application)
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Branch:** `week15`
+**Branch:** `week16`
 
-- **Lecture Analysis (Permission Matrix, Sessions, BCrypt, CSRF):** [`docs/week15/lecture.md`](docs/week15/lecture.md)
-- **8-Scenario Security Matrix:** [`docs/week15/security_tests.md`](docs/week15/security_tests.md)
-- **Checkpoint & Provisioning Guide:** [`docs/week15/checkpoint.md`](docs/week15/checkpoint.md)
-- **API Documentation:** [`API.md`](API.md)
-- **Redacted Security Verification Output:** [`docs/week15/evidence/security_verification.txt`](docs/week15/evidence/security_verification.txt)
+- **Lecture Analysis (Test Layers, Rollback Boundary, Logging):** [`docs/week16/lecture.md`](docs/week16/lecture.md)
+- **Test Matrix (Unit, API/Security, MySQL Tx, 8 Browser UAT):** [`docs/week16/test_matrix.md`](docs/week16/test_matrix.md)
+- **Test Execution Report:** [`docs/week16/test_report.md`](docs/week16/test_report.md)
+- **Defects & Root-Cause Repairs:** [`docs/week16/defects.md`](docs/week16/defects.md)
+- **Checkpoint:** [`docs/week16/checkpoint.md`](docs/week16/checkpoint.md)
