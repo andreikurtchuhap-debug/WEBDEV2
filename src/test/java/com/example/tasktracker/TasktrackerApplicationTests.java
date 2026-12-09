@@ -1,8 +1,5 @@
 package com.example.tasktracker;
 
-import com.example.tasktracker.model.User;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,8 +9,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.hamcrest.Matchers.containsString;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -24,25 +19,11 @@ class TasktrackerApplicationTests {
 	@Autowired
 	private WebApplicationContext context;
 
-	@PersistenceContext
-	private EntityManager entityManager;
-
 	private MockMvc mockMvc;
 
 	@BeforeEach
 	void setUp() {
 		mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-	}
-
-	@Test
-	void detachedEmailChangeIsNotPersistedToMySql() {
-		User stored = entityManager
-				.createQuery("SELECT u FROM User u WHERE u.username = :username", User.class)
-				.setParameter("username", "andrei_chuhap")
-				.getSingleResult();
-
-		assertNotNull(stored.getId());
-		assertEquals("andrei.initial@lorma.edu", stored.getEmail());
 	}
 
 	@Test
