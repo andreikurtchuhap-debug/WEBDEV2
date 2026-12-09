@@ -1,136 +1,132 @@
-# WEBDEV2 — Lab 9: Capstone Milestone 2 — Database Integration + JPA Entity Model
+# WEBDEV2 — Lab 10: Capstone Milestone 3 — RESTful CRUD API
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Repository:** https://github.com/andreikurtchuhap-debug/WEBDEV2/tree/week9  
+**Repository:** https://github.com/andreikurtchuhap-debug/WEBDEV2/tree/week10  
 **Date:** 2026-12-09
 
 ---
 
-## Task 1 — One-to-One + One-to-Many Mappings
+## Task 1 — URL Design & Controller Skeleton
 
-### Entity Snippets
-- **`User` (owning side of `@OneToOne`) & `UserProfile` (inverse side):**
-  ```java
-  // User.java
-  @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-  @JoinColumn(name = "profile_id")
-  private UserProfile profile;
+### Primary Capstone Resource: `Appointment` (`/api/appointments`)
 
-  // UserProfile.java
-  @OneToOne(mappedBy = "profile", fetch = FetchType.LAZY)
-  private User user;
-  ```
-- **`Department` (`@OneToMany`) & `Employee` (owning `@ManyToOne`):**
-  ```java
-  // Department.java
-  @OneToMany(mappedBy = "department", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, orphanRemoval = true)
-  private List<Employee> employees = new ArrayList<>();
-
-  public void addEmployee(Employee employee) {
-      employees.add(employee);
-      employee.setDepartment(this);
-  }
-  public void removeEmployee(Employee employee) {
-      employees.remove(employee);
-      employee.setDepartment(null);
-  }
-
-  // Employee.java
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "department_id", nullable = false)
-  private Department department;
-  ```
-
-### Verification Output
-`RelationshipAndCapstoneTests.task1_oneToOneAndOneToManyPersistAndLink()` saved `User` (`andrei_lab9`) with `UserProfile` (`profile_id` populated) and `Department` (`Engineering-T1`) with 2 `Employee`s (`Alice Cruz`, `Ben Santos`), reading back both linked sides cleanly.
-
----
-
-## Task 2 — Many-to-Many Join Table + Association Entity
-
-### Evolution Summary
-1. **Commit `ab32311` (`@ManyToMany` with `student_course` join table):** `Student` held `@ManyToMany @JoinTable(name = "student_course", joinColumns = @JoinColumn(name = "student_id"), inverseJoinColumns = @JoinColumn(name = "course_id"))` and `Course` held `mappedBy = "courses"`.
-2. **Commit `6c7d2bf` (Association entity `Enrollment`):** Replaced direct `@ManyToMany` with `Enrollment` carrying `enrollment_date`, `grade`, `student_id`, `course_id`, and composite unique constraint `uk_student_course`:
-   ```java
-   @Entity
-   @Table(
-       name = "enrollment",
-       uniqueConstraints = @UniqueConstraint(name = "uk_student_course", columnNames = {"student_id", "course_id"})
-   )
-   public class Enrollment {
-       @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
-       private Long id;
-       @Column(name = "enrollment_date", nullable = false)
-       private LocalDate enrollmentDate;
-       @Column(length = 10)
-       private String grade;
-       @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "student_id", nullable = false)
-       private Student student;
-       @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "course_id", nullable = false)
-       private Course course;
-   }
-   ```
-
-### Duplicate Rejection Output
-`RelationshipAndCapstoneTests.task2_enrollmentAssociationEntityRejectsDuplicate()` inserted `(Maria Clara, IT201)` once, then rejected the duplicate `(Maria Clara, IT201)` with `DataIntegrityViolationException`:
-```text
-WARN org.hibernate.orm.jdbc.error : HHH000247: ErrorCode: 1062, SQLState: 23000
-WARN org.hibernate.orm.jdbc.error : Duplicate entry '2-2' for key 'enrollment.uk_student_course'
-```
-
----
-
-## Task 3 — Fetch Strategies Experiment (`LAZY` vs `EAGER`)
-
-### 1. Reproduced `LazyInitializationException`
-Calling `employeeLookupService.getEmployeeNonTransactional(empId)` (outside a transaction, with `spring.jpa.open-in-view=false`) issued **1 SQL `SELECT`** on `employees`, and accessing `detachedEmp.getDepartment().getName()` threw:
-```text
-org.hibernate.LazyInitializationException: Could not initialize proxy [com.example.tasktracker.model.Department#3] - no session
-```
-
-### 2. Fixed Two Ways & SQL Query Count Comparison
-- **Fix (a) — `@Transactional(readOnly = true)` (`EmployeeLookupService.getDepartmentNameTransactional`):**
-  Issued **2 SQL queries**:
-  1. `select e1_0.id, e1_0.department_id, e1_0.full_name, e1_0.role_title from employees e1_0 where e1_0.id=?`
-  2. `select d1_0.id, d1_0.name from departments d1_0 where d1_0.id=?`
-- **Fix (b) — `JOIN FETCH` (`EmployeeRepository.findByIdWithDepartment`):**
-  ```java
-  @Query("SELECT e FROM Employee e JOIN FETCH e.department WHERE e.id = :id")
-  Optional<Employee> findByIdWithDepartment(@Param("id") Long id);
-  ```
-  Issued **1 SQL query**:
-  1. `select e1_0.id, e1_0.department_id, d1_0.id, d1_0.name, e1_0.full_name, e1_0.role_title from employees e1_0 join departments d1_0 on d1_0.id=e1_0.department_id where e1_0.id=?`
-
-**Observation:** Keeping `@ManyToOne` and `@OneToMany` `FetchType.LAZY` by default prevents blanket `EAGER` loading from pulling huge object graphs or causing `N+1` / Cartesian join explosions across unrelated endpoints. When a specific use case needs related data, `JOIN FETCH` fetches both tables in a single SQL statement, while `@Transactional` keeps the session open when incremental reads are appropriate.
-
----
-
-## Task 4 — Cascade + `orphanRemoval` — Safe vs. Dangerous
-
-- **Safe Composition (`Department` → `Employee`):**
-  Configured `@OneToMany(mappedBy = "department", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, orphanRemoval = true)`. Saving `Department` cascaded inserts to both `Employee` rows; calling `managed.removeEmployee(toRemove)` + `saveAndFlush(managed)` deleted that `Employee` row (`employeeRepository.findById(orphanId).isEmpty() == true`).
-- **Dangerous Shared-Reference Avoided (`Student` ↔ `Enrollment` ↔ `Course`):**
-  Neither `Student.enrollments` nor `Enrollment.course` cascades `CascadeType.REMOVE` or `CascadeType.ALL` to `Course`. `RelationshipAndCapstoneTests.task4_orphanRemovalAndSharedCourseSurvival()` deleted `Student` (`Kevin Lim`), removing only his `Enrollment` row while proving the shared `Course` (`IT202`) remained present in `courses`.
-
----
-
-## Task 5 — Capstone Milestone 2: Vet Clinic ERD to JPA Entity Model
-
-### Capstone ERD & Entity Mapping Table
-
-```text
-[owners] 1 ───< 0..N [pet] 1 ───< 0..N [appointments] N >─── 1 [veterinarians]
-```
-
-| Entity Class | Table | Primary Key | Relationships, Owning Side & FK | Fetch & Cascade Justification |
+| Operation | HTTP Method | URL Pattern | Request Body | Expected Status Codes |
 |---|---|---|---|---|
-| `Owner` | `owners` | `id` (`IDENTITY`) | Inverse `1:N` → `Pet` (`mappedBy = "owner"`) | `LAZY` default; `{PERSIST, MERGE}, orphanRemoval = true` so owner pets persist/merge and removed owned pets are cleaned up |
-| `Pet` | `pet` | `id` (`IDENTITY`) | Owns `N:1` → `Owner` (`@JoinColumn(name = "owner_id")`); Inverse `1:N` → `Appointment` | `FetchType.LAZY` on `owner`; `{PERSIST, MERGE}` on `appointments` (never `REMOVE` shared vet records) |
-| `Veterinarian` | `veterinarians` | `id` (`IDENTITY`) | Inverse `1:N` → `Appointment` (`mappedBy = "veterinarian"`) | `LAZY` default; `{PERSIST, MERGE}` only so deleting/updating doesn't wipe shared clinic appointment audit unexpectedly |
-| `Appointment` | `appointments` | `id` (`IDENTITY`) | Owns `N:1` → `Pet` (`pet_id`) & `N:1` → `Veterinarian` (`vet_id`); `uk_pet_appointment_date` | `FetchType.LAZY` on both `@ManyToOne` sides (loaded via `JOIN FETCH` when details are requested) |
+| List all appointments | `GET` | `/api/appointments` | None | `200 OK` (`[]` if empty) |
+| Get appointment by ID | `GET` | `/api/appointments/{id}` | None | `200 OK`, `404 Not Found` |
+| Create appointment | `POST` | `/api/appointments` | `CreateAppointmentRequest` | `201 Created` (+ `Location`), `400 Bad Request`, `404 Not Found`, `409 Conflict` |
+| Replace appointment (full) | `PUT` | `/api/appointments/{id}` | `UpdateAppointmentRequest` | `200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
+| Update appointment (partial) | `PATCH` | `/api/appointments/{id}` | `UpdateAppointmentRequest` | `200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
+| Delete appointment | `DELETE` | `/api/appointments/{id}` | None | `204 No Content`, `404 Not Found` |
 
-### Smoke Test & MySQL Verification
-`RelationshipAndCapstoneTests.task5_capstoneVetClinicObjectGraphSmokeTest()` saved `Owner` (`Andrei Kurt Chu Hap`) with `Pet` (`MC-CAP-001` `Coco`), saved `Veterinarian` (`VET-8801` `Dr. Elena Ramos`), created `Appointment` (`2026-11-20`, `SCHEDULED`), and read back the full graph via `appointmentRepository.findByIdWithDetails(id)`.
+*(Initial skeleton committed in `9744e6a` with `@RestController @RequestMapping("/api/appointments")` and all mapping annotations compiling cleanly.)*
 
-Running `.\mvnw.cmd test` against `webdev2_week9` passed **`12/12`** tests (`PetIntegrationTests`: 3, `RelationshipAndCapstoneTests`: 5, `TasktrackerApplicationTests`: 4), and MySQL CLI confirmed all 11 tables and persisted capstone rows (`owners`, `pet`, `veterinarians`, `appointments`).
+---
+
+## Task 2 — GET Endpoints (`200` / `404`) & `AppointmentResponseDTO`
+
+### `AppointmentResponseDTO.java`
+Exposes `id`, `petId`, `petName`, `vetId`, `vetName`, `appointmentDate`, `reason`, `status` — no JPA entity references or internal lazy-loaded collections.
+
+### `toDTO(Appointment)` in `AppointmentService.java`
+```java
+public AppointmentResponseDTO toDTO(Appointment entity) {
+    return new AppointmentResponseDTO(
+            entity.getId(),
+            entity.getPet().getId(),
+            entity.getPet().getName(),
+            entity.getVeterinarian().getId(),
+            entity.getVeterinarian().getFullName(),
+            entity.getAppointmentDate(),
+            entity.getReason(),
+            entity.getStatus()
+    );
+}
+```
+
+### Executed GET Responses
+- **Empty list check (`AppointmentApiIntegrationTests`):** `GET /api/appointments` → **`200 OK`** `[]`
+- **Existing ID (`GET /api/appointments/3`):** **`200 OK`**
+  ```json
+  {"id":3,"petId":1,"petName":"Buddy","vetId":1,"vetName":"Dr. Elena Ramos","appointmentDate":"2026-12-01","reason":"Annual checkup","status":"SCHEDULED"}
+  ```
+- **Non-existent ID (`GET /api/appointments/99999`):** **`404 Not Found`**
+
+---
+
+## Task 3 — POST Endpoint (`201 Created` + `Location` Header)
+
+### `CreateAppointmentRequest.java`
+Contains `@NotNull petId`, `@NotNull vetId`, `@NotNull appointmentDate`, `@NotBlank reason`, and optional `status` (defaults to `"SCHEDULED"` in `AppointmentService`). Excludes `id`.
+
+### Controller `createAppointment` Method
+```java
+@PostMapping
+public ResponseEntity<AppointmentResponseDTO> createAppointment(
+        @Valid @RequestBody CreateAppointmentRequest request) {
+    AppointmentResponseDTO created = appointmentService.create(request);
+    URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+            .path("/{id}")
+            .buildAndExpand(created.getId())
+            .toUri();
+    return ResponseEntity.created(location).body(created);
+}
+```
+
+### Live Response
+`POST /api/appointments` with `{"petId":1,"vetId":1,"appointmentDate":"2026-12-01","reason":"Annual checkup"}`:
+- **Status:** `201 Created`
+- **`Location` header:** `http://127.0.0.1:8080/api/appointments/3`
+- **Body:** `{"id":3,"petId":1,"petName":"Buddy","vetId":1,"vetName":"Dr. Elena Ramos","appointmentDate":"2026-12-01","reason":"Annual checkup","status":"SCHEDULED"}`
+
+---
+
+## Task 4 — `PUT`, `PATCH`, and `DELETE`
+
+### `UpdateAppointmentRequest.java`
+Contains nullable `petId`, `vetId`, `appointmentDate`, `reason`, and `status`.
+- **`PUT /api/appointments/{id}`:** Validates all required fields (`400 Bad Request` if incomplete), overwrites all fields, returns `200 OK` or `404 Not Found`.
+- **`PATCH /api/appointments/{id}`:** Updates only non-null fields, preserves remaining fields, returns `200 OK` or `404 Not Found`.
+- **`DELETE /api/appointments/{id}`:** Deletes if present (`204 No Content`), returns `404 Not Found` if missing (including on a second call).
+
+### Live Evidence
+1. **`PUT /api/appointments/3`** → **`200 OK`**
+   ```json
+   {"id":3,"petId":1,"petName":"Buddy","vetId":2,"vetName":"Dr. Marco Silva","appointmentDate":"2026-12-02","reason":"Dental cleaning","status":"CONFIRMED"}
+   ```
+2. **`PATCH /api/appointments/3`** (`{"status":"COMPLETED"}`) → **`200 OK`** (only `status` changed; `reason` stayed `"Dental cleaning"` and `appointmentDate` stayed `"2026-12-02"`):
+   ```json
+   {"id":3,"petId":1,"petName":"Buddy","vetId":2,"vetName":"Dr. Marco Silva","appointmentDate":"2026-12-02","reason":"Dental cleaning","status":"COMPLETED"}
+   ```
+3. **`DELETE /api/appointments/3`** → **`204 No Content`**
+4. **Second `DELETE /api/appointments/3`** → **`404 Not Found`**
+
+---
+
+## Task 5 — DTO Layer Audit, `409 Conflict`, and Milestone 3 Smoke Check
+
+### DTO Classes Used by `AppointmentController` (No Entity Types in Controller Signatures)
+- `AppointmentResponseDTO`
+- `CreateAppointmentRequest`
+- `UpdateAppointmentRequest`
+
+### `409 Conflict` Business-Rule Scenario
+Booking a second appointment for the same `petId` (`1`) on the same `appointmentDate` (`2026-12-01`) triggers `DuplicateAppointmentException`, handled via:
+```java
+@ExceptionHandler(DuplicateAppointmentException.class)
+public ResponseEntity<String> handleDuplicateAppointment(DuplicateAppointmentException ex) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+}
+```
+- **Observed Response:** `409 Conflict` (`"Pet ID 1 already has an appointment on 2026-12-01"` in `AppointmentApiIntegrationTests`).
+
+### Milestone 3 Six-Step Smoke Check (Passed in `AppointmentApiIntegrationTests` & Live JAR)
+1. `POST /api/appointments` → **`201 Created`** (`Location` header + DTO body)
+2. `GET /api/appointments/{id}` → **`200 OK`**
+3. `PUT /api/appointments/{id}` → **`200 OK`** (full replacement)
+4. `PATCH /api/appointments/{id}` → **`200 OK`** (only `status` updated)
+5. `DELETE /api/appointments/{id}` → **`204 No Content`**
+6. `GET /api/appointments/{id}` → **`404 Not Found`**
+
+Automated test suite (`.\mvnw.cmd test` against MySQL `webdev2_week10`): **`Tests run: 13, Failures: 0, Errors: 0, Skipped: 0`**.
