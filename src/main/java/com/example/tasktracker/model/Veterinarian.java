@@ -21,6 +21,9 @@ public class Veterinarian {
     @Column(nullable = false, length = 80)
     private String specialization;
 
+    @Column(name = "available_slots", nullable = false)
+    private int availableSlots = 5;
+
     @OneToMany(mappedBy = "veterinarian", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<Appointment> appointments = new ArrayList<>();
 
@@ -63,6 +66,14 @@ public class Veterinarian {
 
     public void setSpecialization(String specialization) {
         this.specialization = specialization;
+    }
+
+    public int getAvailableSlots() {
+        return availableSlots;
+    }
+
+    public void setAvailableSlots(int availableSlots) {
+        this.availableSlots = availableSlots;
     }
 
     public List<Appointment> getAppointments() {

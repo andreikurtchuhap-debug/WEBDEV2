@@ -5,6 +5,8 @@ import com.example.tasktracker.dto.OwnerResponseDTO;
 import com.example.tasktracker.exception.ResourceNotFoundException;
 import com.example.tasktracker.model.Owner;
 import com.example.tasktracker.repository.OwnerRepository;
+import com.example.tasktracker.repository.PetRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,9 +16,11 @@ import java.util.List;
 public class OwnerService {
 
     private final OwnerRepository ownerRepository;
+    private final PetRepository petRepository;
 
-    public OwnerService(OwnerRepository ownerRepository) {
+    public OwnerService(OwnerRepository ownerRepository, PetRepository petRepository) {
         this.ownerRepository = ownerRepository;
+        this.petRepository = petRepository;
     }
 
     public OwnerResponseDTO toDTO(Owner entity) {
@@ -42,11 +46,41 @@ public class OwnerService {
 
     @Transactional
     public OwnerResponseDTO create(CreateOwnerRequest request) {
+        String normalizedEmail = request.getEmail().trim();
+        if (ownerRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new DataIntegrityViolationException("Owner email '" + normalizedEmail + "' is already registered");
+        }
         Owner owner = new Owner(
                 request.getFullName().trim(),
-                request.getEmail().trim(),
+                normalizedEmail,
                 request.getPhone() != null ? request.getPhone().trim() : null
         );
         return toDTO(ownerRepository.save(owner));
+    }
+
+    @Transactional
+    public OwnerResponseDTO update(Long id, CreateOwnerRequest request) {
+        Owner existing = ownerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Owner with ID " + id + " not found"));
+        String normalizedEmail = request.getEmail().trim();
+        if (ownerRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail, id)) {
+            throw new DataIntegrityViolationException("Owner email '" + normalizedEmail + "' is already registered");
+        }
+        existing.setFullName(request.getFullName().trim());
+        existing.setEmail(normalizedEmail);
+        existing.setPhone(request.getPhone() != null ? request.getPhone().trim() : null);
+        return toDTO(ownerRepository.save(existing));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        if (!ownerRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Owner with ID " + id + " not found");
+        }
+        if (petRepository.existsByOwnerId(id)) {
+            throw new DataIntegrityViolationException(
+                    "Cannot delete owner ID " + id + " because they still have registered pets");
+        }
+        ownerRepository.deleteById(id);
     }
 }

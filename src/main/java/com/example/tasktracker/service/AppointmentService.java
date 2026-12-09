@@ -10,6 +10,7 @@ import com.example.tasktracker.model.Veterinarian;
 import com.example.tasktracker.repository.AppointmentRepository;
 import com.example.tasktracker.repository.PetRepository;
 import com.example.tasktracker.repository.VeterinarianRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -101,6 +102,40 @@ public class AppointmentService {
                 status
         );
         return toDTO(appointmentRepository.save(appointment));
+    }
+
+    @Transactional
+    public AppointmentResponseDTO bookAppointmentAtomic(CreateAppointmentRequest request) {
+        Veterinarian vet = veterinarianRepository.findByIdForUpdate(request.getVetId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Veterinarian with ID " + request.getVetId() + " not found"));
+        if (vet.getAvailableSlots() <= 0) {
+            throw new DataIntegrityViolationException(
+                    "No available booking slots remaining for " + vet.getFullName());
+        }
+
+        Pet pet = petRepository.findById(request.getPetId())
+                .orElseThrow(() -> new ResourceNotFoundException("Pet with ID " + request.getPetId() + " not found"));
+
+        // Write 1 & 2: reserve veterinarian slot and increment pet visit count inside same transaction
+        vet.setAvailableSlots(vet.getAvailableSlots() - 1);
+        veterinarianRepository.saveAndFlush(vet);
+
+        pet.setVisitCount(pet.getVisitCount() + 1);
+        petRepository.saveAndFlush(pet);
+
+        // Write 3: insert appointment (unique uk_pet_appointment_date triggers rollback of Writes 1 & 2 on conflict)
+        String status = (request.getStatus() == null || request.getStatus().isBlank())
+                ? "SCHEDULED"
+                : request.getStatus().trim();
+        Appointment appointment = new Appointment(
+                pet,
+                vet,
+                request.getAppointmentDate(),
+                request.getReason().trim(),
+                status
+        );
+        return toDTO(appointmentRepository.saveAndFlush(appointment));
     }
 
     @Transactional

@@ -26,7 +26,8 @@ public class VetController {
                         v.getId(),
                         v.getLicenseNumber(),
                         v.getFullName(),
-                        v.getSpecialization()
+                        v.getSpecialization(),
+                        v.getAvailableSlots()
                 ))
                 .toList();
         return ResponseEntity.ok(vets);

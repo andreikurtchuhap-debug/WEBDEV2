@@ -40,4 +40,17 @@ public class OwnerController {
                 .toUri();
         return ResponseEntity.created(location).body(created);
     }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<OwnerResponseDTO> updateOwner(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateOwnerRequest request) {
+        return ResponseEntity.ok(ownerService.update(id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteOwner(@PathVariable Long id) {
+        ownerService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
 }

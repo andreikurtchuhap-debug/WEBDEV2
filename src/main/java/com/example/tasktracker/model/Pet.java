@@ -24,6 +24,9 @@ public class Pet {
 
     private String breed;
 
+    @Column(name = "visit_count", nullable = false)
+    private int visitCount = 0;
+
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_id")
@@ -81,6 +84,14 @@ public class Pet {
 
     public void setBreed(String breed) {
         this.breed = breed;
+    }
+
+    public int getVisitCount() {
+        return visitCount;
+    }
+
+    public void setVisitCount(int visitCount) {
+        this.visitCount = visitCount;
     }
 
     public Owner getOwner() {

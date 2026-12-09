@@ -1,8 +1,10 @@
 package com.example.tasktracker;
 
+import com.example.tasktracker.model.Owner;
 import com.example.tasktracker.model.Pet;
 import com.example.tasktracker.model.Veterinarian;
 import com.example.tasktracker.repository.AppointmentRepository;
+import com.example.tasktracker.repository.OwnerRepository;
 import com.example.tasktracker.repository.PetRepository;
 import com.example.tasktracker.repository.VeterinarianRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +17,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -22,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AppointmentApiIntegrationTests {
 
     @Autowired private WebApplicationContext context;
+    @Autowired private OwnerRepository ownerRepository;
     @Autowired private PetRepository petRepository;
     @Autowired private VeterinarianRepository veterinarianRepository;
     @Autowired private AppointmentRepository appointmentRepository;
@@ -88,6 +92,76 @@ class AppointmentApiIntegrationTests {
         mockMvc.perform(get("/api/vets"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))));
+    }
+
+    @Test
+    void ownerCrudAndDeleteConflictPolicyWork() throws Exception {
+        String uid = String.valueOf(System.nanoTime());
+        String createJson = """
+                {"fullName":"Temp Owner","email":"temp.%s@lorma.edu","phone":"09170001111"}
+                """.formatted(uid);
+
+        String resp = mockMvc.perform(post("/api/owners")
+                        .contentType(MediaType.APPLICATION_JSON).content(createJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("Temp Owner"))
+                .andReturn().getResponse().getContentAsString();
+        long ownerId = Long.parseLong(resp.replaceAll(".*\"id\":(\\d+).*", "$1"));
+
+        mockMvc.perform(put("/api/owners/" + ownerId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Temp Owner Updated","email":"temp.%s@lorma.edu","phone":"09170002222"}
+                                """.formatted(uid)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Temp Owner Updated"));
+
+        mockMvc.perform(delete("/api/owners/" + ownerId))
+                .andExpect(status().isNoContent());
+
+        // Referenced owner (with existing pet) cannot be deleted -> 409 Conflict
+        Owner referencedOwner = ownerRepository.findAll().stream()
+                .filter(o -> petRepository.existsByOwnerId(o.getId()))
+                .findFirst().orElseThrow();
+        mockMvc.perform(delete("/api/owners/" + referencedOwner.getId()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void atomicBookWorkflowCommitsAndRollsBackOnPostWriteConflict() throws Exception {
+        Pet pet = petRepository.findAll().get(0);
+        Veterinarian vet = veterinarianRepository.findAll().get(0);
+        int initialSlots = vet.getAvailableSlots();
+        int initialVisits = pet.getVisitCount();
+
+        // 1. Atomic booking success -> decrements vet slots & increments pet visits
+        String payload = """
+                {"petId":%d,"vetId":%d,"appointmentDate":"2026-12-28","reason":"Atomic Wellness Exam"}
+                """.formatted(pet.getId(), vet.getId());
+        mockMvc.perform(post("/api/appointments/book")
+                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reason").value("Atomic Wellness Exam"));
+
+        Veterinarian afterCommitVet = veterinarianRepository.findById(vet.getId()).orElseThrow();
+        Pet afterCommitPet = petRepository.findById(pet.getId()).orElseThrow();
+        assertEquals(initialSlots - 1, afterCommitVet.getAvailableSlots());
+        assertEquals(initialVisits + 1, afterCommitPet.getVisitCount());
+
+        // 2. Post-write failure (duplicate pet + date on Write 3) -> 409 AND Writes 1 & 2 roll back!
+        String conflictingPayload = """
+                {"petId":%d,"vetId":%d,"appointmentDate":"2026-12-28","reason":"Conflicting Duplicate"}
+                """.formatted(pet.getId(), vet.getId());
+        mockMvc.perform(post("/api/appointments/book")
+                        .contentType(MediaType.APPLICATION_JSON).content(conflictingPayload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+
+        Veterinarian afterRollbackVet = veterinarianRepository.findById(vet.getId()).orElseThrow();
+        Pet afterRollbackPet = petRepository.findById(pet.getId()).orElseThrow();
+        assertEquals(initialSlots - 1, afterRollbackVet.getAvailableSlots());
+        assertEquals(initialVisits + 1, afterRollbackPet.getVisitCount());
     }
 
     @Test

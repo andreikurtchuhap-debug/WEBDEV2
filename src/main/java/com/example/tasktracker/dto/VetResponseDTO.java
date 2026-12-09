@@ -6,15 +6,17 @@ public class VetResponseDTO {
     private String licenseNumber;
     private String fullName;
     private String specialization;
+    private int availableSlots;
 
     public VetResponseDTO() {
     }
 
-    public VetResponseDTO(Long id, String licenseNumber, String fullName, String specialization) {
+    public VetResponseDTO(Long id, String licenseNumber, String fullName, String specialization, int availableSlots) {
         this.id = id;
         this.licenseNumber = licenseNumber;
         this.fullName = fullName;
         this.specialization = specialization;
+        this.availableSlots = availableSlots;
     }
 
     public Long getId() {
@@ -47,5 +49,13 @@ public class VetResponseDTO {
 
     public void setSpecialization(String specialization) {
         this.specialization = specialization;
+    }
+
+    public int getAvailableSlots() {
+        return availableSlots;
+    }
+
+    public void setAvailableSlots(int availableSlots) {
+        this.availableSlots = availableSlots;
     }
 }

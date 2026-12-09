@@ -114,6 +114,9 @@ Creates a new appointment for a pet and veterinarian, returning `201 Created` wi
 }
 ```
 
+### `POST /api/appointments/book`
+Atomically locks the veterinarian row (`SELECT ... FOR UPDATE`), decrements `available_slots`, increments `pet.visit_count`, and creates the appointment inside a single `@Transactional` boundary (`201 Created`, or `409 Conflict` with full rollback on duplicate `(petId, appointmentDate)` or zero available slots).
+
 ### `PUT /api/appointments/{id}`
 Fully replaces all fields of an existing appointment.
 
@@ -156,6 +159,12 @@ Retrieves one pet owner by ID (`200 OK`, or `404 Not Found` with `ErrorResponse`
 ### `POST /api/owners`
 Creates a new pet owner with Bean Validation (`201 Created` + `Location`, `400 Bad Request` on invalid email/blank name, `409 Conflict` on duplicate email).
 
+### `PUT /api/owners/{id}`
+Updates an existing pet owner (`200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` on duplicate email).
+
+### `DELETE /api/owners/{id}`
+Deletes an owner if no pets reference them (`204 No Content`), returning `409 Conflict` if the owner still has registered pets.
+
 - **Request Body (`CreateOwnerRequest`):**
   - `fullName` (`String`, required, `@NotBlank`, `@Size(min=2, max=120)`)
   - `email` (`String`, required, `@NotBlank`, `@Email`, `@Size(max=120)`)
@@ -197,4 +206,4 @@ Creates a new pet owner with Bean Validation (`201 Created` + `Location`, `400 B
 
 ## 4. Veterinarians (`/api/vets`)
 
-- `GET /api/vets` — Lists all clinic veterinarians (`VetResponseDTO`: `id`, `licenseNumber`, `fullName`, `specialization`) (`200 OK`).
+- `GET /api/vets` — Lists all clinic veterinarians (`VetResponseDTO`: `id`, `licenseNumber`, `fullName`, `specialization`, `availableSlots`) (`200 OK`).

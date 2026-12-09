@@ -279,6 +279,25 @@
         "method": "DELETE",
         "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
       }
+    },
+    {
+      "name": "14. POST /api/appointments/book (Atomic Workflow 201)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"petId\": 1,\n  \"vetId\": 1,\n  \"appointmentDate\": \"2026-12-30\",\n  \"reason\": \"Atomic Wellness Check\"\n}"
+        },
+        "url": "{{baseUrl}}/api/appointments/book"
+      }
+    },
+    {
+      "name": "15. DELETE /api/owners/1 (Referenced Owner Conflict 409)",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/owners/1"
+      }
     }
   ]
 }

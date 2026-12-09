@@ -48,6 +48,17 @@ public class AppointmentController {
         return ResponseEntity.created(location).body(created);
     }
 
+    @PostMapping("/book")
+    public ResponseEntity<AppointmentResponseDTO> bookAppointmentAtomic(
+            @Valid @RequestBody CreateAppointmentRequest request) {
+        AppointmentResponseDTO created = appointmentService.bookAppointmentAtomic(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/appointments/{id}")
+                .buildAndExpand(created.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<AppointmentResponseDTO> replaceAppointment(
             @PathVariable Long id,

@@ -12,6 +12,8 @@ public interface PetRepository extends JpaRepository<Pet, Long> {
 
     List<Pet> findByNameContainingIgnoreCase(String keyword);
 
+    boolean existsByOwnerId(Long ownerId);
+
     @Query("SELECT DISTINCT p.species FROM Pet p")
     List<String> findAllSpecies();
 }

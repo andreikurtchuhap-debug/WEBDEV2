@@ -1,10 +1,11 @@
-# WEBDEV2 — Week 13 (F1: Connect the Vanilla JS Frontend)
+# WEBDEV2 — Week 14 (F2: Full Browser CRUD and Business Workflow)
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Branch:** `week13`
+**Branch:** `week14`
 
-- **Lecture Analysis & Architecture:** [`docs/week13/lecture.md`](docs/week13/lecture.md)
-- **Checkpoint & Test Matrix:** [`docs/week13/checkpoint.md`](docs/week13/checkpoint.md)
+- **Lecture Analysis & Transaction Design:** [`docs/week14/lecture.md`](docs/week14/lecture.md)
+- **Checkpoint & Executed Test Cases:** [`docs/week14/checkpoint.md`](docs/week14/checkpoint.md)
 - **API Documentation:** [`API.md`](API.md)
-- **Evidence Log:** [`docs/week13/evidence/verification_log.txt`](docs/week13/evidence/verification_log.txt)
+- **Postman Collection:** [`api_tests.json`](api_tests.json)
+- **Evidence Log (Live HTTP & MySQL Commit/Rollback):** [`docs/week14/evidence/verification_log.txt`](docs/week14/evidence/verification_log.txt)
