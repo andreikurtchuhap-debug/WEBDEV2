@@ -2,11 +2,13 @@ package com.example.tasktracker.controller;
 
 import com.example.tasktracker.model.Pet;
 import com.example.tasktracker.service.PetService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/pets")
@@ -57,5 +59,21 @@ public class PetController {
     @GetMapping("/species-list")
     public ResponseEntity<List<String>> getAllSpecies() {
         return ResponseEntity.ok(petService.getAllSpecies());
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<Map<String, Object>> batchRegister(@RequestBody List<Pet> pets) {
+        petService.batchRegister(pets);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("message", "Batch registered successfully", "count", pets.size()));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleIntegrityViolation(DataIntegrityViolationException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "error", "Data integrity violation (transaction rolled back)",
+                        "detail", ex.getMostSpecificCause().getMessage()
+                ));
     }
 }
