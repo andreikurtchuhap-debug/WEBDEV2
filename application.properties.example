@@ -1,5 +1,5 @@
-# Copy to application-local.properties or export as environment variables.
-# Never commit real passwords, tokens, or production credentials.
+# Copy to local ignored config or export as environment variables.
+# Never commit real passwords, tokens, or session cookies.
 spring.application.name=tasktracker
 server.port=8080
 
@@ -10,3 +10,10 @@ spring.datasource.password=CHANGE_ME_RUNTIME_PASSWORD
 spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.show-sql=false
 spring.jpa.open-in-view=false
+
+server.servlet.session.cookie.http-only=true
+server.servlet.session.cookie.same-site=lax
+server.servlet.session.cookie.secure=false
+
+app.seed.manager-password=CHANGE_ME_LOCAL_MANAGER_PASSWORD
+app.seed.reader-password=CHANGE_ME_LOCAL_READER_PASSWORD

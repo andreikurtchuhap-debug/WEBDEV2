@@ -7,11 +7,45 @@ const state = {
     currentRows: [],
     statusFilter: "",
     editingAppointmentId: null,
-    editingOwnerId: null
+    editingOwnerId: null,
+    csrf: null,
+    currentUser: null
 };
 
+function isManager() {
+    return Array.isArray(state.currentUser?.roles)
+        && state.currentUser.roles.includes("ROLE_MANAGER");
+}
+
+async function fetchCsrfToken() {
+    const response = await fetch(`${API_BASE}/api/auth/csrf`, {
+        credentials: "same-origin"
+    });
+    if (!response.ok) {
+        throw new Error(`Failed to fetch CSRF token (${response.status})`);
+    }
+    state.csrf = await response.json();
+    return state.csrf;
+}
+
 async function request(path, options = {}) {
-    const response = await fetch(`${API_BASE}${path}`, options);
+    const method = (options.method || "GET").toUpperCase();
+    const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+    const headers = new Headers(options.headers || {});
+
+    if (isMutation) {
+        if (!state.csrf) {
+            await fetchCsrfToken();
+        }
+        headers.set(state.csrf.headerName, state.csrf.token);
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers,
+        credentials: "same-origin"
+    });
+
     const type = response.headers.get("content-type") || "";
     const body = response.status === 204
         ? null
@@ -20,6 +54,9 @@ async function request(path, options = {}) {
             : await response.text();
 
     if (!response.ok) {
+        if (response.status === 401 && path !== "/api/auth/login") {
+            handleSessionExpired("Your session has expired. Please sign in again.");
+        }
         const message = typeof body === "object" && body !== null && body.message
             ? body.message
             : typeof body === "string" && body.trim() && !body.trim().startsWith("<")
@@ -60,6 +97,88 @@ function createCell(text) {
     const td = document.createElement("td");
     td.textContent = text ?? "";
     return td;
+}
+
+function applyAuthUI() {
+    const loginForm = document.querySelector("#login-form");
+    const logoutBtn = document.querySelector("#logout-btn");
+    const userInfo = document.querySelector("#current-user-info");
+    const workspace = document.querySelector("#workspace");
+    const apptFormCard = document.querySelector("#appt-form-card");
+    const ownerForm = document.querySelector("#owner-form");
+
+    if (state.currentUser) {
+        loginForm.classList.add("hidden");
+        logoutBtn.classList.remove("hidden");
+        userInfo.textContent = `Signed in as ${state.currentUser.username} (${state.currentUser.roles.join(", ")})`;
+        userInfo.classList.remove("hidden");
+        workspace.classList.remove("hidden");
+
+        const manager = isManager();
+        apptFormCard.classList.toggle("hidden", !manager);
+        ownerForm.classList.toggle("hidden", !manager);
+    } else {
+        loginForm.classList.remove("hidden");
+        logoutBtn.classList.add("hidden");
+        userInfo.classList.add("hidden");
+        workspace.classList.add("hidden");
+        apptFormCard.classList.add("hidden");
+        ownerForm.classList.add("hidden");
+    }
+}
+
+function handleSessionExpired(message) {
+    state.currentUser = null;
+    applyAuthUI();
+    setBanner(document.querySelector("#auth-status"), message, "error");
+}
+
+async function handleLogin(event) {
+    event.preventDefault();
+    const authStatus = document.querySelector("#auth-status");
+    const submitBtn = document.querySelector("#login-submit-btn");
+    const username = document.querySelector("#login-username").value.trim();
+    const password = document.querySelector("#login-password").value;
+
+    submitBtn.disabled = true;
+    setBanner(authStatus, "Signing in...", "info");
+
+    try {
+        await fetchCsrfToken();
+        const user = await request("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+        state.currentUser = user;
+        // Refresh CSRF token after login state transition
+        await fetchCsrfToken();
+        document.querySelector("#login-password").value = "";
+        applyAuthUI();
+        setBanner(authStatus, `Welcome, ${user.username}.`, "success");
+        await loadAllWorkspaceData();
+    } catch (error) {
+        setBanner(authStatus, error.message, "error");
+    } finally {
+        submitBtn.disabled = false;
+    }
+}
+
+async function handleLogout() {
+    const authStatus = document.querySelector("#auth-status");
+    try {
+        await request("/api/auth/logout", { method: "POST" });
+    } catch (_) {
+        // Clear local state regardless
+    }
+    state.currentUser = null;
+    await fetchCsrfToken();
+    applyAuthUI();
+    setBanner(authStatus, "Signed out cleanly.", "info");
+}
+
+async function loadAllWorkspaceData() {
+    await Promise.all([loadDropdownOptions(), loadAppointments(), loadOwners()]);
 }
 
 async function loadDropdownOptions() {
@@ -140,6 +259,7 @@ async function loadAppointments() {
         prevBtn.disabled = state.page <= 0;
         nextBtn.disabled = state.page >= state.totalPages - 1;
 
+        const manager = isManager();
         for (const item of rows) {
             const tr = document.createElement("tr");
             tr.append(
@@ -159,26 +279,30 @@ async function loadAppointments() {
             detailBtn.className = "secondary";
             detailBtn.textContent = "Details";
             detailBtn.addEventListener("click", () => loadAppointmentDetail(item.id));
+            actionTd.append(detailBtn);
 
-            const editBtn = document.createElement("button");
-            editBtn.type = "button";
-            editBtn.textContent = "Edit";
-            editBtn.addEventListener("click", () => beginEditAppointment(item));
+            if (manager) {
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.textContent = "Edit";
+                editBtn.addEventListener("click", () => beginEditAppointment(item));
 
-            const patchBtn = document.createElement("button");
-            patchBtn.type = "button";
-            patchBtn.className = "secondary";
-            patchBtn.textContent = "Complete (PATCH)";
-            patchBtn.disabled = item.status === "COMPLETED";
-            patchBtn.addEventListener("click", () => quickCompleteAppointment(item.id));
+                const patchBtn = document.createElement("button");
+                patchBtn.type = "button";
+                patchBtn.className = "secondary";
+                patchBtn.textContent = "Complete (PATCH)";
+                patchBtn.disabled = item.status === "COMPLETED";
+                patchBtn.addEventListener("click", () => quickCompleteAppointment(item.id));
 
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "danger";
-            delBtn.textContent = "Delete";
-            delBtn.addEventListener("click", () => deleteAppointment(item));
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "danger";
+                delBtn.textContent = "Delete";
+                delBtn.addEventListener("click", () => deleteAppointment(item));
 
-            actionTd.append(detailBtn, editBtn, patchBtn, delBtn);
+                actionTd.append(editBtn, patchBtn, delBtn);
+            }
+
             tr.append(actionTd);
             tbody.append(tr);
         }
@@ -330,6 +454,7 @@ async function loadOwners() {
 
     try {
         const owners = await request("/api/owners");
+        const manager = isManager();
         for (const owner of owners) {
             const tr = document.createElement("tr");
             tr.append(
@@ -341,18 +466,23 @@ async function loadOwners() {
             const actionTd = document.createElement("td");
             actionTd.className = "controls";
 
-            const editBtn = document.createElement("button");
-            editBtn.type = "button";
-            editBtn.textContent = "Edit";
-            editBtn.addEventListener("click", () => beginEditOwner(owner));
+            if (manager) {
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.textContent = "Edit";
+                editBtn.addEventListener("click", () => beginEditOwner(owner));
 
-            const delBtn = document.createElement("button");
-            delBtn.type = "button";
-            delBtn.className = "danger";
-            delBtn.textContent = "Delete";
-            delBtn.addEventListener("click", () => deleteOwner(owner));
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "danger";
+                delBtn.textContent = "Delete";
+                delBtn.addEventListener("click", () => deleteOwner(owner));
 
-            actionTd.append(editBtn, delBtn);
+                actionTd.append(editBtn, delBtn);
+            } else {
+                actionTd.textContent = "Read-only";
+            }
+
             tr.append(actionTd);
             tbody.append(tr);
         }
@@ -438,6 +568,9 @@ async function deleteOwner(owner) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
+    document.querySelector("#login-form").addEventListener("submit", handleLogin);
+    document.querySelector("#logout-btn").addEventListener("click", handleLogout);
+
     document.querySelector("#appointment-form").addEventListener("submit", (event) => {
         event.preventDefault();
         submitAppointment(true);
@@ -454,9 +587,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         loadAppointments();
     });
 
-    document.querySelector("#refresh-btn").addEventListener("click", async () => {
-        await Promise.all([loadAppointments(), loadOwners(), loadDropdownOptions()]);
-    });
+    document.querySelector("#refresh-btn").addEventListener("click", loadAllWorkspaceData);
 
     document.querySelector("#prev-page-btn").addEventListener("click", () => {
         if (state.page > 0) {
@@ -480,9 +611,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
     });
 
+    await fetchCsrfToken();
     try {
-        await Promise.all([loadDropdownOptions(), loadAppointments(), loadOwners()]);
-    } catch (error) {
-        setBanner(document.querySelector("#appointments-status"), error.message, "error");
+        const res = await fetch(`${API_BASE}/api/auth/me`, { credentials: "same-origin" });
+        if (res.ok) {
+            state.currentUser = await res.json();
+            applyAuthUI();
+            await loadAllWorkspaceData();
+        } else {
+            applyAuthUI();
+        }
+    } catch (_) {
+        applyAuthUI();
     }
 });

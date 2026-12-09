@@ -17,6 +17,15 @@ public class User {
     @Column(name = "email", nullable = false)
     private String email;
 
+    @Column(name = "password_hash", nullable = false, length = 120)
+    private String passwordHash = "";
+
+    @Column(name = "role", nullable = false, length = 30)
+    private String role = "ROLE_READER";
+
+    @Column(name = "enabled", nullable = false)
+    private boolean enabled = true;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -30,6 +39,15 @@ public class User {
     public User(String username, String email, LocalDateTime createdAt) {
         this.username = username;
         this.email = email;
+        this.createdAt = createdAt;
+    }
+
+    public User(String username, String email, String passwordHash, String role, LocalDateTime createdAt) {
+        this.username = username;
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.role = role;
+        this.enabled = true;
         this.createdAt = createdAt;
     }
 
@@ -55,6 +73,30 @@ public class User {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
     }
 
     public LocalDateTime getCreatedAt() {

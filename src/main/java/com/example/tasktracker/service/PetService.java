@@ -4,6 +4,7 @@ import com.example.tasktracker.exception.ResourceNotFoundException;
 import com.example.tasktracker.model.Pet;
 import com.example.tasktracker.repository.PetRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,6 +20,7 @@ public class PetService {
         this.petRepository = petRepository;
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     public Pet registerPet(Pet p) {
         if (p.getMicrochipNumber() == null || p.getMicrochipNumber().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Microchip number is required");
@@ -41,6 +43,7 @@ public class PetService {
                 .orElseThrow(() -> new ResourceNotFoundException("Pet with ID " + id + " not found"));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     public Pet updatePet(Long id, Pet updated) {
         Pet existing = getPetById(id);
         existing.setMicrochipNumber(updated.getMicrochipNumber());
@@ -50,6 +53,7 @@ public class PetService {
         return petRepository.save(existing);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     public void removePet(Long id) {
         if (!petRepository.existsById(id)) {
             throw new ResourceNotFoundException("Pet with ID " + id + " not found");
@@ -69,6 +73,7 @@ public class PetService {
         return petRepository.findAllSpecies();
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public void batchRegister(List<Pet> pets) {
         for (Pet p : pets) {

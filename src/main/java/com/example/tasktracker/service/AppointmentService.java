@@ -16,6 +16,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -77,6 +78,7 @@ public class AppointmentService {
         return toDTO(appointment);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public AppointmentResponseDTO create(CreateAppointmentRequest request) {
         if (appointmentRepository.existsByPetIdAndAppointmentDate(request.getPetId(), request.getAppointmentDate())) {
@@ -104,6 +106,7 @@ public class AppointmentService {
         return toDTO(appointmentRepository.save(appointment));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public AppointmentResponseDTO bookAppointmentAtomic(CreateAppointmentRequest request) {
         Veterinarian vet = veterinarianRepository.findByIdForUpdate(request.getVetId())
@@ -138,6 +141,7 @@ public class AppointmentService {
         return toDTO(appointmentRepository.saveAndFlush(appointment));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public AppointmentResponseDTO replace(Long id, UpdateAppointmentRequest request) {
         Appointment existing = appointmentRepository.findByIdWithDetails(id)
@@ -171,6 +175,7 @@ public class AppointmentService {
         return toDTO(appointmentRepository.save(existing));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public AppointmentResponseDTO patch(Long id, UpdateAppointmentRequest request) {
         Appointment existing = appointmentRepository.findByIdWithDetails(id)
@@ -218,6 +223,7 @@ public class AppointmentService {
         return toDTO(appointmentRepository.save(existing));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public void delete(Long id) {
         if (!appointmentRepository.existsById(id)) {

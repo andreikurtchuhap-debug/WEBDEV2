@@ -1,7 +1,17 @@
 # Vet Clinic Capstone REST API Documentation
 
 **Base URL:** `http://localhost:8080`  
-**CORS Permitted Origin:** `http://localhost:3000` (all `/api/**` routes)
+**Authentication:** Server-side `HttpOnly` session cookie (`JSESSIONID`) + `X-CSRF-TOKEN` header on all `POST`/`PUT`/`PATCH`/`DELETE` requests.  
+**CORS Permitted Origins:** `http://localhost:3000`, `http://localhost:5500`, `http://127.0.0.1:5500`, `http://localhost:8080`
+
+---
+
+## 0. Authentication & CSRF (`/api/auth`)
+
+- `GET /api/auth/csrf` — Returns `{ headerName, parameterName, token }` for mutating `fetch` requests (`200 OK`, public).
+- `POST /api/auth/login` — Authenticates `{ username, password }` against BCrypt hashes (`200 OK` `{ username, roles }`, `401 Unauthorized` on invalid credentials; requires `X-CSRF-TOKEN`).
+- `POST /api/auth/logout` — Invalidates session and clears CSRF context (`200 OK`; requires `X-CSRF-TOKEN`).
+- `GET /api/auth/me` — Returns `{ username, roles }` for current session (`200 OK`, or `401 Unauthorized` if anonymous).
 
 ---
 

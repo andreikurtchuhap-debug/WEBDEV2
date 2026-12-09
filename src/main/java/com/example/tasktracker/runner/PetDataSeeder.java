@@ -1,19 +1,16 @@
 package com.example.tasktracker.runner;
 
-import com.example.tasktracker.model.Appointment;
-import com.example.tasktracker.model.Owner;
-import com.example.tasktracker.model.Pet;
-import com.example.tasktracker.model.Veterinarian;
-import com.example.tasktracker.repository.AppointmentRepository;
-import com.example.tasktracker.repository.OwnerRepository;
-import com.example.tasktracker.repository.PetRepository;
-import com.example.tasktracker.repository.VeterinarianRepository;
+import com.example.tasktracker.model.*;
+import com.example.tasktracker.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Component
@@ -25,20 +22,35 @@ public class PetDataSeeder implements CommandLineRunner {
     private final PetRepository petRepository;
     private final VeterinarianRepository veterinarianRepository;
     private final AppointmentRepository appointmentRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Value("${app.seed.manager-password:ManagerLocal#2026}")
+    private String managerSeedPassword;
+
+    @Value("${app.seed.reader-password:ReaderLocal#2026}")
+    private String readerSeedPassword;
 
     public PetDataSeeder(
             OwnerRepository ownerRepository,
             PetRepository petRepository,
             VeterinarianRepository veterinarianRepository,
-            AppointmentRepository appointmentRepository) {
+            AppointmentRepository appointmentRepository,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder) {
         this.ownerRepository = ownerRepository;
         this.petRepository = petRepository;
         this.veterinarianRepository = veterinarianRepository;
         this.appointmentRepository = appointmentRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     public void run(String... args) {
+        seedAccountIfMissing("clinic_manager", "manager@vetclinic.local", managerSeedPassword, "ROLE_MANAGER");
+        seedAccountIfMissing("clinic_reader", "reader@vetclinic.local", readerSeedPassword, "ROLE_READER");
+
         if (ownerRepository.count() == 0 && petRepository.count() == 0) {
             Owner owner1 = new Owner("Maria Santos", "maria.santos@example.com", "09171112233");
             Owner owner2 = new Owner("Carlo Mendoza", "carlo.mendoza@example.com", "09184445566");
@@ -78,6 +90,14 @@ public class PetDataSeeder implements CommandLineRunner {
                 ));
                 log.info("Seeded clinic appointments: count={}", appointmentRepository.count());
             }
+        }
+    }
+
+    private void seedAccountIfMissing(String username, String email, String rawPassword, String role) {
+        if (userRepository.findByUsername(username).isEmpty()) {
+            User account = new User(username, email, passwordEncoder.encode(rawPassword), role, LocalDateTime.now());
+            userRepository.save(account);
+            log.info("Provisioned local security account: username={}, role={}", username, role);
         }
     }
 }

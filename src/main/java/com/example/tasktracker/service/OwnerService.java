@@ -7,6 +7,7 @@ import com.example.tasktracker.model.Owner;
 import com.example.tasktracker.repository.OwnerRepository;
 import com.example.tasktracker.repository.PetRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,7 @@ public class OwnerService {
         return toDTO(owner);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public OwnerResponseDTO create(CreateOwnerRequest request) {
         String normalizedEmail = request.getEmail().trim();
@@ -58,6 +60,7 @@ public class OwnerService {
         return toDTO(ownerRepository.save(owner));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public OwnerResponseDTO update(Long id, CreateOwnerRequest request) {
         Owner existing = ownerRepository.findById(id)
@@ -72,6 +75,7 @@ public class OwnerService {
         return toDTO(ownerRepository.save(existing));
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @Transactional
     public void delete(Long id) {
         if (!ownerRepository.existsById(id)) {
