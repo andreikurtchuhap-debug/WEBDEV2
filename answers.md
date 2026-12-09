@@ -1,12 +1,12 @@
-# WEBDEV2 — Week 17 (F5: Release Packaging, Clean Setup & Rehearsal)
+# WEBDEV2 — Final Examination (`finals` Branch)
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Branch:** `week17`
+**Branch:** `finals`
 
-- **Setup & Release Startup Guide:** [`docs/week17/setup.md`](docs/week17/setup.md)
-- **User Guide:** [`docs/week17/user_guide.md`](docs/week17/user_guide.md)
-- **Release UAT & Restart Persistence:** [`docs/week17/uat.md`](docs/week17/uat.md)
-- **Lecture Analysis (Release Packaging & Least Privilege):** [`docs/week17/lecture.md`](docs/week17/lecture.md)
-- **Checkpoint & Week 18 Demo Outline:** [`docs/week17/checkpoint.md`](docs/week17/checkpoint.md)
-- **Full Rehearsal Transcript:** [`docs/week17/evidence/release_rehearsal.txt`](docs/week17/evidence/release_rehearsal.txt)
+- **Final Submission Index & Video Timestamps:** [`docs/week18/submission.md`](docs/week18/submission.md)
+- **Individual Architecture, Security & Transaction Defense:** [`docs/week18/lecture.md`](docs/week18/lecture.md)
+- **Final Verification & Release Test Report (`27/27`):** [`docs/week18/test_report.md`](docs/week18/test_report.md)
+- **Ongoing Assessment 6 — Release-Readiness Audit:** [`docs/week18/readiness.md`](docs/week18/readiness.md)
+- **Walkthrough Recording Script:** [`docs/week18/walkthrough_script.md`](docs/week18/walkthrough_script.md)
+- **Setup, API & User Guides:** [`docs/week17/setup.md`](docs/week17/setup.md) | [`API.md`](API.md) | [`docs/week17/user_guide.md`](docs/week17/user_guide.md)
