@@ -1,8 +1,8 @@
 package com.example.tasktracker.model;
 
 import jakarta.persistence.*;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "courses")
@@ -18,8 +18,8 @@ public class Course {
     @Column(nullable = false)
     private String title;
 
-    @ManyToMany(mappedBy = "courses")
-    private Set<Student> students = new HashSet<>();
+    @OneToMany(mappedBy = "course", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    private List<Enrollment> enrollments = new ArrayList<>();
 
     public Course() {
     }
@@ -53,11 +53,11 @@ public class Course {
         this.title = title;
     }
 
-    public Set<Student> getStudents() {
-        return students;
+    public List<Enrollment> getEnrollments() {
+        return enrollments;
     }
 
-    public void setStudents(Set<Student> students) {
-        this.students = students;
+    public void setEnrollments(List<Enrollment> enrollments) {
+        this.enrollments = enrollments;
     }
 }
