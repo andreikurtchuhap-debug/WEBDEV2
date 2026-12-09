@@ -1,13 +1,23 @@
 package com.example.tasktracker.dto;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public class UpdateAppointmentRequest {
 
+    @Min(value = 1, message = "petId must be at least 1")
     private Long petId;
+
+    @Min(value = 1, message = "vetId must be at least 1")
     private Long vetId;
+
     private LocalDate appointmentDate;
+
+    @Size(min = 3, max = 255, message = "reason must be between 3 and 255 characters")
     private String reason;
+
+    @Size(max = 30, message = "status must not exceed 30 characters")
     private String status;
 
     public UpdateAppointmentRequest() {

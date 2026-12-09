@@ -1,132 +1,88 @@
-# WEBDEV2 — Lab 10: Capstone Milestone 3 — RESTful CRUD API
+# WEBDEV2 — Lab 11: Capstone Milestone 3 — Complete Core REST API
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Repository:** https://github.com/andreikurtchuhap-debug/WEBDEV2/tree/week10  
+**Repository:** https://github.com/andreikurtchuhap-debug/WEBDEV2/tree/week11  
 **Date:** 2026-12-09
 
 ---
 
-## Task 1 — URL Design & Controller Skeleton
+## Task 1 — Input Validation on Request DTOs
 
-### Primary Capstone Resource: `Appointment` (`/api/appointments`)
+Bean Validation annotations were added to every request DTO and `@Valid` was added to every `@RequestBody` endpoint in `AppointmentController` (`POST`, `PUT`, `PATCH`) and `OwnerController` (`POST`):
+- `CreateAppointmentRequest.java`: `@NotNull` + `@Min(1)` on `petId` and `vetId`, `@NotNull` on `appointmentDate`, `@NotBlank` + `@Size(min = 3, max = 255)` on `reason`, `@Size(max = 30)` on `status`.
+- `UpdateAppointmentRequest.java`: `@Min(1)` on `petId` and `vetId`, `@Size(min = 3, max = 255)` on `reason`, `@Size(max = 30)` on `status`.
+- `CreateOwnerRequest.java`: `@NotBlank` + `@Size(min = 2, max = 120)` on `fullName`, `@NotBlank` + `@Email` + `@Size(max = 120)` on `email`, `@Size(max = 25)` on `phone`.
 
-| Operation | HTTP Method | URL Pattern | Request Body | Expected Status Codes |
-|---|---|---|---|---|
-| List all appointments | `GET` | `/api/appointments` | None | `200 OK` (`[]` if empty) |
-| Get appointment by ID | `GET` | `/api/appointments/{id}` | None | `200 OK`, `404 Not Found` |
-| Create appointment | `POST` | `/api/appointments` | `CreateAppointmentRequest` | `201 Created` (+ `Location`), `400 Bad Request`, `404 Not Found`, `409 Conflict` |
-| Replace appointment (full) | `PUT` | `/api/appointments/{id}` | `UpdateAppointmentRequest` | `200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
-| Update appointment (partial) | `PATCH` | `/api/appointments/{id}` | `UpdateAppointmentRequest` | `200 OK`, `400 Bad Request`, `404 Not Found`, `409 Conflict` |
-| Delete appointment | `DELETE` | `/api/appointments/{id}` | None | `204 No Content`, `404 Not Found` |
-
-*(Initial skeleton committed in `9744e6a` with `@RestController @RequestMapping("/api/appointments")` and all mapping annotations compiling cleanly.)*
-
----
-
-## Task 2 — GET Endpoints (`200` / `404`) & `AppointmentResponseDTO`
-
-### `AppointmentResponseDTO.java`
-Exposes `id`, `petId`, `petName`, `vetId`, `vetName`, `appointmentDate`, `reason`, `status` — no JPA entity references or internal lazy-loaded collections.
-
-### `toDTO(Appointment)` in `AppointmentService.java`
-```java
-public AppointmentResponseDTO toDTO(Appointment entity) {
-    return new AppointmentResponseDTO(
-            entity.getId(),
-            entity.getPet().getId(),
-            entity.getPet().getName(),
-            entity.getVeterinarian().getId(),
-            entity.getVeterinarian().getFullName(),
-            entity.getAppointmentDate(),
-            entity.getReason(),
-            entity.getStatus()
-    );
+### Observed `400 Bad Request` Response (`POST /api/appointments` with `petId=0, reason=""`)
+```json
+{
+  "status": 400,
+  "message": "Validation failed",
+  "timestamp": "2026-12-09T21:47:38.8524871",
+  "errors": [
+    { "field": "reason", "message": "reason must be between 3 and 255 characters" },
+    { "field": "petId", "message": "petId must be at least 1" },
+    { "field": "reason", "message": "reason is required" }
+  ]
 }
 ```
 
-### Executed GET Responses
-- **Empty list check (`AppointmentApiIntegrationTests`):** `GET /api/appointments` → **`200 OK`** `[]`
-- **Existing ID (`GET /api/appointments/3`):** **`200 OK`**
-  ```json
-  {"id":3,"petId":1,"petName":"Buddy","vetId":1,"vetName":"Dr. Elena Ramos","appointmentDate":"2026-12-01","reason":"Annual checkup","status":"SCHEDULED"}
-  ```
-- **Non-existent ID (`GET /api/appointments/99999`):** **`404 Not Found`**
-
 ---
 
-## Task 3 — POST Endpoint (`201 Created` + `Location` Header)
+## Task 2 — Global Exception Handler & `ErrorResponse`
 
-### `CreateAppointmentRequest.java`
-Contains `@NotNull petId`, `@NotNull vetId`, `@NotNull appointmentDate`, `@NotBlank reason`, and optional `status` (defaults to `"SCHEDULED"` in `AppointmentService`). Excludes `id`.
+- `ErrorResponse.java`: defines `status`, `message`, `timestamp`, and nullable `errors` (`List<FieldError>` with `field` and `message`).
+- `ResourceNotFoundException.java`: custom `RuntimeException` thrown by `AppointmentService`, `OwnerService`, and `PetService` when a record is missing.
+- `GlobalExceptionHandler.java` (`@RestControllerAdvice`): handles `MethodArgumentNotValidException` (`400`), `HttpMessageNotReadableException` (`400`), `ResourceNotFoundException` (`404`), `DuplicateAppointmentException` / `DataIntegrityViolationException` (`409`), `ResponseStatusException`, and generic `Exception` (`500`).
 
-### Controller `createAppointment` Method
-```java
-@PostMapping
-public ResponseEntity<AppointmentResponseDTO> createAppointment(
-        @Valid @RequestBody CreateAppointmentRequest request) {
-    AppointmentResponseDTO created = appointmentService.create(request);
-    URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-            .path("/{id}")
-            .buildAndExpand(created.getId())
-            .toUri();
-    return ResponseEntity.created(location).body(created);
+### Observed `404 Not Found` Response (`GET /api/appointments/99999`)
+```json
+{
+  "status": 404,
+  "message": "Appointment with ID 99999 not found",
+  "timestamp": "2026-12-09T21:46:24.3610759",
+  "errors": null
 }
 ```
 
-### Live Response
-`POST /api/appointments` with `{"petId":1,"vetId":1,"appointmentDate":"2026-12-01","reason":"Annual checkup"}`:
-- **Status:** `201 Created`
-- **`Location` header:** `http://127.0.0.1:8080/api/appointments/3`
-- **Body:** `{"id":3,"petId":1,"petName":"Buddy","vetId":1,"vetName":"Dr. Elena Ramos","appointmentDate":"2026-12-01","reason":"Annual checkup","status":"SCHEDULED"}`
-
 ---
 
-## Task 4 — `PUT`, `PATCH`, and `DELETE`
+## Task 3 — CORS Configuration (`WebConfig.java`)
 
-### `UpdateAppointmentRequest.java`
-Contains nullable `petId`, `vetId`, `appointmentDate`, `reason`, and `status`.
-- **`PUT /api/appointments/{id}`:** Validates all required fields (`400 Bad Request` if incomplete), overwrites all fields, returns `200 OK` or `404 Not Found`.
-- **`PATCH /api/appointments/{id}`:** Updates only non-null fields, preserves remaining fields, returns `200 OK` or `404 Not Found`.
-- **`DELETE /api/appointments/{id}`:** Deletes if present (`204 No Content`), returns `404 Not Found` if missing (including on a second call).
+`WebConfig.java` implements `WebMvcConfigurer` for `/api/**` allowing `http://localhost:3000`, methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`, headers `*`, and `allowCredentials(true)`.
 
-### Live Evidence
-1. **`PUT /api/appointments/3`** → **`200 OK`**
-   ```json
-   {"id":3,"petId":1,"petName":"Buddy","vetId":2,"vetName":"Dr. Marco Silva","appointmentDate":"2026-12-02","reason":"Dental cleaning","status":"CONFIRMED"}
-   ```
-2. **`PATCH /api/appointments/3`** (`{"status":"COMPLETED"}`) → **`200 OK`** (only `status` changed; `reason` stayed `"Dental cleaning"` and `appointmentDate` stayed `"2026-12-02"`):
-   ```json
-   {"id":3,"petId":1,"petName":"Buddy","vetId":2,"vetName":"Dr. Marco Silva","appointmentDate":"2026-12-02","reason":"Dental cleaning","status":"COMPLETED"}
-   ```
-3. **`DELETE /api/appointments/3`** → **`204 No Content`**
-4. **Second `DELETE /api/appointments/3`** → **`404 Not Found`**
-
----
-
-## Task 5 — DTO Layer Audit, `409 Conflict`, and Milestone 3 Smoke Check
-
-### DTO Classes Used by `AppointmentController` (No Entity Types in Controller Signatures)
-- `AppointmentResponseDTO`
-- `CreateAppointmentRequest`
-- `UpdateAppointmentRequest`
-
-### `409 Conflict` Business-Rule Scenario
-Booking a second appointment for the same `petId` (`1`) on the same `appointmentDate` (`2026-12-01`) triggers `DuplicateAppointmentException`, handled via:
-```java
-@ExceptionHandler(DuplicateAppointmentException.class)
-public ResponseEntity<String> handleDuplicateAppointment(DuplicateAppointmentException ex) {
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
-}
+### Observed `curl.exe -i -s -X OPTIONS` Output
+```http
+HTTP/1.1 200 
+Vary: Origin
+Vary: Access-Control-Request-Method
+Vary: Access-Control-Request-Headers
+Access-Control-Allow-Origin: http://localhost:3000
+Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+Access-Control-Allow-Credentials: true
+Access-Control-Max-Age: 1800
 ```
-- **Observed Response:** `409 Conflict` (`"Pet ID 1 already has an appointment on 2026-12-01"` in `AppointmentApiIntegrationTests`).
 
-### Milestone 3 Six-Step Smoke Check (Passed in `AppointmentApiIntegrationTests` & Live JAR)
-1. `POST /api/appointments` → **`201 Created`** (`Location` header + DTO body)
-2. `GET /api/appointments/{id}` → **`200 OK`**
-3. `PUT /api/appointments/{id}` → **`200 OK`** (full replacement)
-4. `PATCH /api/appointments/{id}` → **`200 OK`** (only `status` updated)
-5. `DELETE /api/appointments/{id}` → **`204 No Content`**
-6. `GET /api/appointments/{id}` → **`404 Not Found`**
+---
 
-Automated test suite (`.\mvnw.cmd test` against MySQL `webdev2_week10`): **`Tests run: 13, Failures: 0, Errors: 0, Skipped: 0`**.
+## Task 4 — Pagination, Filtering, and Max Size Cap
+
+- `GET /api/appointments` accepts `page` (default `0`), `size` (default `20`, capped at `100`), `sort` (default `id`), `direction` (default `asc`), and optional `status` filter.
+- `AppointmentRepository` defines `@EntityGraph(attributePaths = {"pet", "veterinarian"})` on `findAll(Pageable)` and `findByStatusIgnoreCase(String, Pageable)`.
+
+### Observed Responses
+1. **Paginated (`GET /api/appointments?page=0&size=5&sort=id&direction=asc`):**
+   `size: 5`, `totalElements: 2`, `totalPages: 1`, `content` array of `AppointmentResponseDTO` objects.
+2. **Filtered (`GET /api/appointments?status=SCHEDULED`):**
+   Returns only `SCHEDULED` appointments in `content`.
+3. **Max Size Cap (`GET /api/appointments?size=999`):**
+   `"pageable": { "pageSize": 100, ... }, "size": 100` — confirms `999` is capped at `100`.
+
+---
+
+## Task 5 — API Documentation & Test Collection
+
+- Complete endpoint documentation added in [`API.md`](API.md).
+- Postman v2.1 collection (`Week11 - Andrei Kurt Chu Hap API`) exported and committed as [`api_tests.json`](api_tests.json) (13 requests covering happy paths, `400` validation errors, `404` not found, CORS `OPTIONS`, pagination, status filtering, and `size=999` cap).
+- Automated integration suite (`.\mvnw.cmd test` against MySQL `webdev2_week11`) passed **`15/15`** tests (`AppointmentApiIntegrationTests`: 3, `PetIntegrationTests`: 3, `RelationshipAndCapstoneTests`: 5, `TasktrackerApplicationTests`: 4).

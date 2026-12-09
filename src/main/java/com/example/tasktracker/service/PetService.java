@@ -1,5 +1,6 @@
 package com.example.tasktracker.service;
 
+import com.example.tasktracker.exception.ResourceNotFoundException;
 import com.example.tasktracker.model.Pet;
 import com.example.tasktracker.repository.PetRepository;
 import org.springframework.http.HttpStatus;
@@ -37,8 +38,7 @@ public class PetService {
 
     public Pet getPetById(Long id) {
         return petRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Pet with ID " + id + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Pet with ID " + id + " not found"));
     }
 
     public Pet updatePet(Long id, Pet updated) {
@@ -52,8 +52,7 @@ public class PetService {
 
     public void removePet(Long id) {
         if (!petRepository.existsById(id)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Pet with ID " + id + " not found");
+            throw new ResourceNotFoundException("Pet with ID " + id + " not found");
         }
         petRepository.deleteById(id);
     }

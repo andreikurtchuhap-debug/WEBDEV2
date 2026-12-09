@@ -32,13 +32,15 @@ class RelationshipAndCapstoneTests {
 
     @Test
     void task1_oneToOneAndOneToManyPersistAndLink() {
-        User user = new User("andrei_lab9", "andrei.lab9@lorma.edu", LocalDateTime.now());
+        String uid = String.valueOf(System.nanoTime());
+        User user = new User("andrei_" + uid, "andrei." + uid + "@lorma.edu", LocalDateTime.now());
         user.setProfile(new UserProfile("BSIT-II student", "09171234567"));
         User savedUser = userRepository.save(user);
         assertNotNull(savedUser.getId());
         assertNotNull(savedUser.getProfile().getId());
 
-        Department dept = new Department("Engineering-T1");
+        String deptName = "Engineering-" + uid;
+        Department dept = new Department(deptName);
         dept.addEmployee(new Employee("Alice Cruz", "Developer"));
         dept.addEmployee(new Employee("Ben Santos", "QA Engineer"));
         Department savedDept = departmentRepository.save(dept);
@@ -47,14 +49,15 @@ class RelationshipAndCapstoneTests {
         transactionTemplate.executeWithoutResult(status -> {
             Department loaded = departmentRepository.findById(savedDept.getId()).orElseThrow();
             assertEquals(2, loaded.getEmployees().size());
-            assertEquals("Engineering-T1", loaded.getEmployees().get(0).getDepartment().getName());
+            assertEquals(deptName, loaded.getEmployees().get(0).getDepartment().getName());
         });
     }
 
     @Test
     void task2_enrollmentAssociationEntityRejectsDuplicate() {
+        String uid = String.valueOf(System.nanoTime());
         Student student = studentRepository.save(new Student("Maria Clara"));
-        Course course = courseRepository.save(new Course("IT201", "Web Development 2"));
+        Course course = courseRepository.save(new Course("IT-" + uid, "Web Development 2"));
 
         Enrollment first = enrollmentRepository.save(
                 new Enrollment(student, course, LocalDate.of(2026, 9, 1), "1.25"));
@@ -66,29 +69,27 @@ class RelationshipAndCapstoneTests {
 
     @Test
     void task3_lazyInitializationReproducedAndFixedTwoWays() {
-        Department dept = new Department("Clinic Ops");
+        String uid = String.valueOf(System.nanoTime());
+        String deptName = "Clinic Ops-" + uid;
+        Department dept = new Department(deptName);
         Employee emp = new Employee("Dr. Reyes", "Coordinator");
         dept.addEmployee(emp);
         Department savedDept = departmentRepository.save(dept);
         Long empId = savedDept.getEmployees().get(0).getId();
 
-        // 1. Reproduce LazyInitializationException outside transaction
         Employee detachedEmp = employeeLookupService.getEmployeeNonTransactional(empId);
         LazyInitializationException lazyEx = assertThrows(LazyInitializationException.class,
                 () -> detachedEmp.getDepartment().getName());
-        System.out.println("OBSERVED_LAZY_EX: " + lazyEx.getClass().getName() + ": " + lazyEx.getMessage());
+        assertNotNull(lazyEx.getMessage());
 
-        // 2a. Fix via @Transactional
-        assertEquals("Clinic Ops", employeeLookupService.getDepartmentNameTransactional(empId));
-
-        // 2b. Fix via JOIN FETCH
-        assertEquals("Clinic Ops", employeeLookupService.getDepartmentNameWithJoinFetch(empId));
+        assertEquals(deptName, employeeLookupService.getDepartmentNameTransactional(empId));
+        assertEquals(deptName, employeeLookupService.getDepartmentNameWithJoinFetch(empId));
     }
 
     @Test
     void task4_orphanRemovalAndSharedCourseSurvival() {
-        // Safe composition: Department -> Employee with orphanRemoval=true
-        Department dept = new Department("Diagnostics");
+        String uid = String.valueOf(System.nanoTime());
+        Department dept = new Department("Diagnostics-" + uid);
         Employee e1 = new Employee("Nurse Ana", "Tech");
         Employee e2 = new Employee("Nurse Leo", "Tech");
         dept.addEmployee(e1);
@@ -104,9 +105,8 @@ class RelationshipAndCapstoneTests {
         });
         assertTrue(employeeRepository.findById(orphanId).isEmpty(), "Orphan employee must be deleted");
 
-        // Shared reference: deleting Student must NOT delete shared Course
         Student student = studentRepository.save(new Student("Kevin Lim"));
-        Course sharedCourse = courseRepository.save(new Course("IT202", "Information Management"));
+        Course sharedCourse = courseRepository.save(new Course("IM-" + uid, "Information Management"));
         enrollmentRepository.save(new Enrollment(student, sharedCourse, LocalDate.of(2026, 9, 5), "1.50"));
 
         studentRepository.deleteById(student.getId());
@@ -116,13 +116,14 @@ class RelationshipAndCapstoneTests {
 
     @Test
     void task5_capstoneVetClinicObjectGraphSmokeTest() {
-        Owner owner = new Owner("Andrei Kurt Chu Hap", "andrei.owner@lorma.edu", "09175551234");
-        Pet pet = new Pet("MC-CAP-001", "Coco", "Dog", "Poodle");
+        String uid = String.valueOf(System.nanoTime());
+        Owner owner = new Owner("Andrei Kurt Chu Hap", "andrei." + uid + "@lorma.edu", "09175551234");
+        Pet pet = new Pet("MC-CAP-" + uid, "Coco", "Dog", "Poodle");
         owner.addPet(pet);
         Owner savedOwner = ownerRepository.save(owner);
 
         Veterinarian vet = veterinarianRepository.save(
-                new Veterinarian("VET-8801", "Dr. Elena Ramos", "Small Animals"));
+                new Veterinarian("VET-" + uid, "Dr. Elena Ramos", "Small Animals"));
 
         Appointment appt = appointmentRepository.save(
                 new Appointment(savedOwner.getPets().get(0), vet, LocalDate.of(2026, 11, 20), "Annual Vaccination", "SCHEDULED"));

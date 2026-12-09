@@ -4,15 +4,13 @@ import com.example.tasktracker.dto.AppointmentResponseDTO;
 import com.example.tasktracker.dto.CreateAppointmentRequest;
 import com.example.tasktracker.dto.UpdateAppointmentRequest;
 import com.example.tasktracker.service.AppointmentService;
-import com.example.tasktracker.service.DuplicateAppointmentException;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/appointments")
@@ -25,15 +23,18 @@ public class AppointmentController {
     }
 
     @GetMapping
-    public ResponseEntity<List<AppointmentResponseDTO>> listAppointments() {
-        return ResponseEntity.ok(appointmentService.findAll());
+    public ResponseEntity<Page<AppointmentResponseDTO>> listAppointments(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "asc") String direction,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(appointmentService.findAll(page, size, sort, direction, status));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<AppointmentResponseDTO> getAppointmentById(@PathVariable Long id) {
-        return appointmentService.findById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        return ResponseEntity.ok(appointmentService.findById(id));
     }
 
     @PostMapping
@@ -50,31 +51,20 @@ public class AppointmentController {
     @PutMapping("/{id}")
     public ResponseEntity<AppointmentResponseDTO> replaceAppointment(
             @PathVariable Long id,
-            @RequestBody UpdateAppointmentRequest request) {
-        return appointmentService.replace(id, request)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+            @Valid @RequestBody UpdateAppointmentRequest request) {
+        return ResponseEntity.ok(appointmentService.replace(id, request));
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<AppointmentResponseDTO> patchAppointment(
             @PathVariable Long id,
-            @RequestBody UpdateAppointmentRequest request) {
-        return appointmentService.patch(id, request)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+            @Valid @RequestBody UpdateAppointmentRequest request) {
+        return ResponseEntity.ok(appointmentService.patch(id, request));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteAppointment(@PathVariable Long id) {
-        if (!appointmentService.delete(id)) {
-            return ResponseEntity.notFound().build();
-        }
+        appointmentService.delete(id);
         return ResponseEntity.noContent().build();
-    }
-
-    @ExceptionHandler(DuplicateAppointmentException.class)
-    public ResponseEntity<String> handleDuplicateAppointment(DuplicateAppointmentException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
     }
 }

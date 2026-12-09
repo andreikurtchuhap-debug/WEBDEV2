@@ -3,23 +3,30 @@ package com.example.tasktracker.service;
 import com.example.tasktracker.dto.AppointmentResponseDTO;
 import com.example.tasktracker.dto.CreateAppointmentRequest;
 import com.example.tasktracker.dto.UpdateAppointmentRequest;
+import com.example.tasktracker.exception.ResourceNotFoundException;
 import com.example.tasktracker.model.Appointment;
 import com.example.tasktracker.model.Pet;
 import com.example.tasktracker.model.Veterinarian;
 import com.example.tasktracker.repository.AppointmentRepository;
 import com.example.tasktracker.repository.PetRepository;
 import com.example.tasktracker.repository.VeterinarianRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class AppointmentService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "appointmentDate", "status", "reason");
 
     private final AppointmentRepository appointmentRepository;
     private final PetRepository petRepository;
@@ -48,15 +55,25 @@ public class AppointmentService {
     }
 
     @Transactional(readOnly = true)
-    public List<AppointmentResponseDTO> findAll() {
-        return appointmentRepository.findAllWithDetails().stream()
-                .map(this::toDTO)
-                .toList();
+    public Page<AppointmentResponseDTO> findAll(int page, int size, String sort, String direction, String status) {
+        int safePage = Math.max(0, page);
+        int cappedSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+        String sortField = ALLOWED_SORT_FIELDS.contains(sort) ? sort : "id";
+        Sort.Direction sortDir = "desc".equalsIgnoreCase(direction) ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(safePage, cappedSize, Sort.by(sortDir, sortField));
+
+        Page<Appointment> result = (status != null && !status.isBlank())
+                ? appointmentRepository.findByStatusIgnoreCase(status.trim(), pageable)
+                : appointmentRepository.findAll(pageable);
+
+        return result.map(this::toDTO);
     }
 
     @Transactional(readOnly = true)
-    public Optional<AppointmentResponseDTO> findById(Long id) {
-        return appointmentRepository.findByIdWithDetails(id).map(this::toDTO);
+    public AppointmentResponseDTO findById(Long id) {
+        Appointment appointment = appointmentRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment with ID " + id + " not found"));
+        return toDTO(appointment);
     }
 
     @Transactional
@@ -67,11 +84,10 @@ public class AppointmentService {
         }
 
         Pet pet = petRepository.findById(request.getPetId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Pet with ID " + request.getPetId() + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Pet with ID " + request.getPetId() + " not found"));
         Veterinarian vet = veterinarianRepository.findById(request.getVetId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Veterinarian with ID " + request.getVetId() + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Veterinarian with ID " + request.getVetId() + " not found"));
 
         String status = (request.getStatus() == null || request.getStatus().isBlank())
                 ? "SCHEDULED"
@@ -88,11 +104,10 @@ public class AppointmentService {
     }
 
     @Transactional
-    public Optional<AppointmentResponseDTO> replace(Long id, UpdateAppointmentRequest request) {
-        Optional<Appointment> existingOpt = appointmentRepository.findByIdWithDetails(id);
-        if (existingOpt.isEmpty()) {
-            return Optional.empty();
-        }
+    public AppointmentResponseDTO replace(Long id, UpdateAppointmentRequest request) {
+        Appointment existing = appointmentRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment with ID " + id + " not found"));
+
         if (request.getPetId() == null || request.getVetId() == null
                 || request.getAppointmentDate() == null
                 || request.getReason() == null || request.getReason().isBlank()
@@ -108,29 +123,24 @@ public class AppointmentService {
         }
 
         Pet pet = petRepository.findById(request.getPetId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Pet with ID " + request.getPetId() + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Pet with ID " + request.getPetId() + " not found"));
         Veterinarian vet = veterinarianRepository.findById(request.getVetId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Veterinarian with ID " + request.getVetId() + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Veterinarian with ID " + request.getVetId() + " not found"));
 
-        Appointment existing = existingOpt.get();
         existing.setPet(pet);
         existing.setVeterinarian(vet);
         existing.setAppointmentDate(request.getAppointmentDate());
         existing.setReason(request.getReason().trim());
         existing.setStatus(request.getStatus().trim());
-        return Optional.of(toDTO(appointmentRepository.save(existing)));
+        return toDTO(appointmentRepository.save(existing));
     }
 
     @Transactional
-    public Optional<AppointmentResponseDTO> patch(Long id, UpdateAppointmentRequest request) {
-        Optional<Appointment> existingOpt = appointmentRepository.findByIdWithDetails(id);
-        if (existingOpt.isEmpty()) {
-            return Optional.empty();
-        }
+    public AppointmentResponseDTO patch(Long id, UpdateAppointmentRequest request) {
+        Appointment existing = appointmentRepository.findByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Appointment with ID " + id + " not found"));
 
-        Appointment existing = existingOpt.get();
         Long targetPetId = request.getPetId() != null ? request.getPetId() : existing.getPet().getId();
         LocalDate targetDate = request.getAppointmentDate() != null
                 ? request.getAppointmentDate()
@@ -144,14 +154,14 @@ public class AppointmentService {
 
         if (request.getPetId() != null) {
             Pet pet = petRepository.findById(request.getPetId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "Pet with ID " + request.getPetId() + " not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Pet with ID " + request.getPetId() + " not found"));
             existing.setPet(pet);
         }
         if (request.getVetId() != null) {
             Veterinarian vet = veterinarianRepository.findById(request.getVetId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "Veterinarian with ID " + request.getVetId() + " not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Veterinarian with ID " + request.getVetId() + " not found"));
             existing.setVeterinarian(vet);
         }
         if (request.getAppointmentDate() != null) {
@@ -170,15 +180,14 @@ public class AppointmentService {
             existing.setStatus(request.getStatus().trim());
         }
 
-        return Optional.of(toDTO(appointmentRepository.save(existing)));
+        return toDTO(appointmentRepository.save(existing));
     }
 
     @Transactional
-    public boolean delete(Long id) {
+    public void delete(Long id) {
         if (!appointmentRepository.existsById(id)) {
-            return false;
+            throw new ResourceNotFoundException("Appointment with ID " + id + " not found");
         }
         appointmentRepository.deleteById(id);
-        return true;
     }
 }

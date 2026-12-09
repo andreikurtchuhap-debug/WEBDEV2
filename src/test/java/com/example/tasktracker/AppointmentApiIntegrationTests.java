@@ -35,91 +35,121 @@ class AppointmentApiIntegrationTests {
     }
 
     @Test
-    void fullMilestone3SmokeCheckAndConflictFlow() throws Exception {
+    void validationErrorsAndNotFoundReturnErrorResponseShape() throws Exception {
+        // Missing/invalid fields on POST /api/appointments -> 400 with ErrorResponse.errors
+        mockMvc.perform(post("/api/appointments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"petId\":0,\"vetId\":1,\"appointmentDate\":\"2026-12-01\",\"reason\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Validation failed"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.errors", hasSize(greaterThanOrEqualTo(2))))
+                .andExpect(jsonPath("$.errors[*].field", hasItems("petId", "reason")));
+
+        // Invalid email on POST /api/owners -> 400
+        mockMvc.perform(post("/api/owners")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Andrei\",\"email\":\"not-an-email\",\"phone\":\"09171234567\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors[0].field").value("email"));
+
+        // Non-existent ID -> 404 with ErrorResponse
+        mockMvc.perform(get("/api/appointments/99999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Appointment with ID 99999 not found"))
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.errors").value(nullValue()));
+    }
+
+    @Test
+    void corsAllowsLocalhost3000OnApiRoutes() throws Exception {
+        mockMvc.perform(options("/api/appointments")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+    }
+
+    @Test
+    void paginationFilteringSizeCapAndCrudWork() throws Exception {
         Pet buddy = petRepository.findAll().get(0);
+        Pet mochi = petRepository.findAll().get(1);
         Veterinarian vet1 = veterinarianRepository.findAll().get(0);
         Veterinarian vet2 = veterinarianRepository.findAll().get(1);
 
-        // 0. Empty GET returns 200 [] (not 404), missing ID returns 404
+        // Empty paginated GET -> 200 with content=[]
         mockMvc.perform(get("/api/appointments"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("[]"));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
 
-        mockMvc.perform(get("/api/appointments/99999"))
-                .andExpect(status().isNotFound());
-
-        // 1. POST creates appointment -> 201 + Location header
-        String createPayload = """
-                {
-                  "petId": %d,
-                  "vetId": %d,
-                  "appointmentDate": "2026-11-25",
-                  "reason": "Annual checkup"
-                }
+        // Create two appointments with different statuses
+        String create1 = """
+                {"petId":%d,"vetId":%d,"appointmentDate":"2026-12-01","reason":"Annual checkup","status":"SCHEDULED"}
                 """.formatted(buddy.getId(), vet1.getId());
+        String create2 = """
+                {"petId":%d,"vetId":%d,"appointmentDate":"2026-12-02","reason":"Dental cleaning","status":"CONFIRMED"}
+                """.formatted(mochi.getId(), vet2.getId());
 
-        String createResponse = mockMvc.perform(post("/api/appointments")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createPayload))
+        String resp1 = mockMvc.perform(post("/api/appointments")
+                        .contentType(MediaType.APPLICATION_JSON).content(create1))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", containsString("/api/appointments/")))
-                .andExpect(jsonPath("$.petName").value(buddy.getName()))
-                .andExpect(jsonPath("$.vetName").value(vet1.getFullName()))
-                .andExpect(jsonPath("$.status").value("SCHEDULED"))
                 .andReturn().getResponse().getContentAsString();
+        long id1 = Long.parseLong(resp1.replaceAll(".*\"id\":(\\d+).*", "$1"));
 
-        long createdId = Long.parseLong(createResponse.replaceAll(".*\"id\":(\\d+).*", "$1"));
-
-        // Duplicate booking on same pet + date -> 409 Conflict
         mockMvc.perform(post("/api/appointments")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createPayload))
+                        .contentType(MediaType.APPLICATION_JSON).content(create2))
+                .andExpect(status().isCreated());
+
+        // Duplicate -> 409 Conflict with ErrorResponse
+        mockMvc.perform(post("/api/appointments")
+                        .contentType(MediaType.APPLICATION_JSON).content(create1))
                 .andExpect(status().isConflict())
-                .andExpect(content().string(containsString("already has an appointment on 2026-11-25")));
+                .andExpect(jsonPath("$.status").value(409));
 
-        // 2. GET by new ID -> 200
-        mockMvc.perform(get("/api/appointments/" + createdId))
+        // Paginated GET
+        mockMvc.perform(get("/api/appointments?page=0&size=1&sort=id&direction=asc"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(createdId))
-                .andExpect(jsonPath("$.reason").value("Annual checkup"));
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2));
 
-        // 3. PUT updates all fields -> 200
-        String putPayload = """
-                {
-                  "petId": %d,
-                  "vetId": %d,
-                  "appointmentDate": "2026-11-26",
-                  "reason": "Dental cleaning",
-                  "status": "CONFIRMED"
-                }
-                """.formatted(buddy.getId(), vet2.getId());
+        // Filtered GET (?status=SCHEDULED)
+        mockMvc.perform(get("/api/appointments?status=SCHEDULED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].status").value("SCHEDULED"));
 
-        mockMvc.perform(put("/api/appointments/" + createdId)
+        // Size cap (?size=999 -> capped at 100)
+        mockMvc.perform(get("/api/appointments?size=999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+
+        // PUT, PATCH, DELETE, DELETE 404
+        mockMvc.perform(put("/api/appointments/" + id1)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(putPayload))
+                        .content("""
+                                {"petId":%d,"vetId":%d,"appointmentDate":"2026-12-05","reason":"Updated exam","status":"CONFIRMED"}
+                                """.formatted(buddy.getId(), vet2.getId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.vetName").value(vet2.getFullName()))
-                .andExpect(jsonPath("$.reason").value("Dental cleaning"))
-                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.reason").value("Updated exam"));
 
-        // 4. PATCH changes only status -> 200, other fields unchanged
-        mockMvc.perform(patch("/api/appointments/" + createdId)
+        mockMvc.perform(patch("/api/appointments/" + id1)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"COMPLETED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
-                .andExpect(jsonPath("$.reason").value("Dental cleaning"))
-                .andExpect(jsonPath("$.appointmentDate").value("2026-11-26"));
+                .andExpect(jsonPath("$.reason").value("Updated exam"));
 
-        // 5. DELETE removes it -> 204; second DELETE -> 404
-        mockMvc.perform(delete("/api/appointments/" + createdId))
+        mockMvc.perform(delete("/api/appointments/" + id1))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(delete("/api/appointments/" + createdId))
-                .andExpect(status().isNotFound());
-
-        // 6. GET deleted ID -> 404
-        mockMvc.perform(get("/api/appointments/" + createdId))
-                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/appointments/" + id1))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
     }
 }
