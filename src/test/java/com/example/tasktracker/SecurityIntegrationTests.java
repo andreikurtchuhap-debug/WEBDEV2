@@ -58,6 +58,15 @@ class SecurityIntegrationTests {
     }
 
     @Test
+    void healthEndpointReturnsUpWithoutExposingSecrets() throws Exception {
+        mockMvc.perform(get("/api/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.database").value("UP"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("jdbc:"))));
+    }
+
+    @Test
     void passwordsAreHashedWithBcrypt() {
         User manager = userRepository.findByUsername("clinic_manager").orElseThrow();
         assertTrue(manager.getPasswordHash().startsWith("$2"));

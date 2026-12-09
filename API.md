@@ -217,3 +217,9 @@ Deletes an owner if no pets reference them (`204 No Content`), returning `409 Co
 ## 4. Veterinarians (`/api/vets`)
 
 - `GET /api/vets` — Lists all clinic veterinarians (`VetResponseDTO`: `id`, `licenseNumber`, `fullName`, `specialization`, `availableSlots`) (`200 OK`).
+
+---
+
+## 5. System Health (`/api/health`)
+
+- `GET /api/health` — Public database-backed readiness check running `SELECT 1` (`200 OK` `{"status":"UP","database":"UP"}`, or `503 Service Unavailable` `{"status":"DOWN","database":"DOWN"}` without exposing secrets or stack traces).

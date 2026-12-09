@@ -1,11 +1,12 @@
-# WEBDEV2 — Week 16 (F4: Tested Feature-Complete Application)
+# WEBDEV2 — Week 17 (F5: Release Packaging, Clean Setup & Rehearsal)
 
 **Name:** Andrei Kurt Chu Hap  
 **Student ID:** 3102379  
-**Branch:** `week16`
+**Branch:** `week17`
 
-- **Lecture Analysis (Test Layers, Rollback Boundary, Logging):** [`docs/week16/lecture.md`](docs/week16/lecture.md)
-- **Test Matrix (Unit, API/Security, MySQL Tx, 8 Browser UAT):** [`docs/week16/test_matrix.md`](docs/week16/test_matrix.md)
-- **Test Execution Report:** [`docs/week16/test_report.md`](docs/week16/test_report.md)
-- **Defects & Root-Cause Repairs:** [`docs/week16/defects.md`](docs/week16/defects.md)
-- **Checkpoint:** [`docs/week16/checkpoint.md`](docs/week16/checkpoint.md)
+- **Setup & Release Startup Guide:** [`docs/week17/setup.md`](docs/week17/setup.md)
+- **User Guide:** [`docs/week17/user_guide.md`](docs/week17/user_guide.md)
+- **Release UAT & Restart Persistence:** [`docs/week17/uat.md`](docs/week17/uat.md)
+- **Lecture Analysis (Release Packaging & Least Privilege):** [`docs/week17/lecture.md`](docs/week17/lecture.md)
+- **Checkpoint & Week 18 Demo Outline:** [`docs/week17/checkpoint.md`](docs/week17/checkpoint.md)
+- **Full Rehearsal Transcript:** [`docs/week17/evidence/release_rehearsal.txt`](docs/week17/evidence/release_rehearsal.txt)
