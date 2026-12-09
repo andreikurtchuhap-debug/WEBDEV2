@@ -192,3 +192,9 @@ Creates a new pet owner with Bean Validation (`201 Created` + `Location`, `400 B
 - `GET /api/pets/search?keyword={keyword}` — Searches pets by name substring (`200 OK`).
 - `GET /api/pets/species-list` — Lists distinct pet species (`200 OK`).
 - `POST /api/pets/batch` — Transactionally registers a batch of pets (`201 Created`, `409 Conflict` rollback on duplicate microchip).
+
+---
+
+## 4. Veterinarians (`/api/vets`)
+
+- `GET /api/vets` — Lists all clinic veterinarians (`VetResponseDTO`: `id`, `licenseNumber`, `fullName`, `specialization`) (`200 OK`).
