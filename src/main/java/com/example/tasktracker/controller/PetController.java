@@ -43,4 +43,19 @@ public class PetController {
         petService.removePet(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/species")
+    public ResponseEntity<List<Pet>> getBySpecies(@RequestParam String name) {
+        return ResponseEntity.ok(petService.getPetsBySpecies(name));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<Pet>> searchByName(@RequestParam String keyword) {
+        return ResponseEntity.ok(petService.searchPetsByName(keyword));
+    }
+
+    @GetMapping("/species-list")
+    public ResponseEntity<List<String>> getAllSpecies() {
+        return ResponseEntity.ok(petService.getAllSpecies());
+    }
 }
